@@ -50,6 +50,9 @@
 }
 
 .conversation-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 12px;
   margin-bottom: 4px;
   border-radius: 6px;
@@ -59,6 +62,55 @@
 
 .conversation-item:hover {
   background: #f0f0f0;
+}
+
+.conversation-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.conversation-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.conversation-item:hover .conversation-actions,
+.conversation-item.active .conversation-actions {
+  opacity: 0.7;
+}
+
+.conversation-action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.conversation-action-btn:hover {
+  background: #e0e0e0;
+}
+
+.rename-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #4a90e2;
+  border-radius: 4px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
 }
 
 .conversation-item.active {

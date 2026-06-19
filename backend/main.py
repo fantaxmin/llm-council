@@ -11,8 +11,8 @@ import asyncio
 
 from . import storage
 from . import documents
-from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, MAX_PDF_FILES
-from .council import run_full_council, generate_conversation_title, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings
+from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, MAX_PDF_FILES, HISTORY_RECENT_TURNS
+from .council import run_full_council, generate_conversation_title, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings, build_context_history
 
 app = FastAPI(title="LLM Council API")
 
@@ -47,6 +47,11 @@ class CreateConversationRequest(BaseModel):
 class SendMessageRequest(BaseModel):
     """Request to send a message in a conversation."""
     content: str
+
+
+class RenameConversationRequest(BaseModel):
+    """Request to rename a conversation."""
+    title: str
 
 
 class ConversationMetadata(BaseModel):
@@ -94,6 +99,25 @@ async def get_conversation(conversation_id: str):
     return conversation
 
 
+@app.delete("/api/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: str):
+    """Delete a conversation."""
+    deleted = storage.delete_conversation(conversation_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"status": "deleted", "id": conversation_id}
+
+
+@app.patch("/api/conversations/{conversation_id}")
+async def rename_conversation(conversation_id: str, request: RenameConversationRequest):
+    """Rename a conversation."""
+    if storage.get_conversation(conversation_id) is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    title = request.title.strip() or "New Conversation"
+    storage.update_conversation_title(conversation_id, title)
+    return {"status": "renamed", "id": conversation_id, "title": title}
+
+
 @app.post("/api/conversations/{conversation_id}/message")
 async def send_message(conversation_id: str, request: SendMessageRequest):
     """
@@ -108,6 +132,10 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
     # Check if this is the first message
     is_first_message = len(conversation["messages"]) == 0
 
+    # Build prior-turn history BEFORE adding the new user message (multi-turn).
+    # Rolling summary keeps token usage bounded (see build_context_history).
+    history = await build_context_history(storage.build_history(conversation))
+
     # Add user message
     storage.add_user_message(conversation_id, request.content)
 
@@ -118,7 +146,7 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
 
     # Run the 3-stage council process
     stage1_results, stage2_results, stage3_result, metadata = await run_full_council(
-        request.content
+        request.content, history
     )
 
     # Add assistant message with all stages
@@ -126,7 +154,8 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
         conversation_id,
         stage1_results,
         stage2_results,
-        stage3_result
+        stage3_result,
+        metadata,
     )
 
     # Return the complete response with metadata
@@ -156,6 +185,10 @@ async def send_message_stream(
     # Check if this is the first message
     is_first_message = len(conversation["messages"]) == 0
 
+    # Capture prior turns BEFORE adding the new user message (multi-turn).
+    # Summarization happens inside the generator (it's async / may call a model).
+    raw_history = storage.build_history(conversation)
+
     # Read attached PDFs up front (UploadFile must be read in request scope)
     pdf_files = []
     for f in (files or [])[:MAX_PDF_FILES]:
@@ -174,6 +207,15 @@ async def send_message_stream(
             if is_first_message:
                 title_task = asyncio.create_task(generate_conversation_title(content))
 
+            # Condense older turns into a rolling summary (bounded tokens).
+            # Only show the indicator when summarization actually runs.
+            needs_summary = len(raw_history) > HISTORY_RECENT_TURNS * 2
+            if needs_summary:
+                yield f"data: {json.dumps({'type': 'summary_start'})}\n\n"
+            history = await build_context_history(raw_history)
+            if needs_summary:
+                yield f"data: {json.dumps({'type': 'summary_complete'})}\n\n"
+
             # Process PDFs (extract + optional Headroom compression) and build
             # the augmented query sent to the council.
             query = content
@@ -185,7 +227,7 @@ async def send_message_stream(
 
             # Stage 1: Collect responses
             yield f"data: {json.dumps({'type': 'stage1_start'})}\n\n"
-            stage1_results = await stage1_collect_responses(query)
+            stage1_results = await stage1_collect_responses(query, history)
             yield f"data: {json.dumps({'type': 'stage1_complete', 'data': stage1_results})}\n\n"
 
             # Stage 2: Collect rankings
@@ -196,7 +238,7 @@ async def send_message_stream(
 
             # Stage 3: Synthesize final answer
             yield f"data: {json.dumps({'type': 'stage3_start'})}\n\n"
-            stage3_result = await stage3_synthesize_final(query, stage1_results, stage2_results)
+            stage3_result = await stage3_synthesize_final(query, stage1_results, stage2_results, history)
             yield f"data: {json.dumps({'type': 'stage3_complete', 'data': stage3_result})}\n\n"
 
             # Wait for title generation if it was started
@@ -205,12 +247,14 @@ async def send_message_stream(
                 storage.update_conversation_title(conversation_id, title)
                 yield f"data: {json.dumps({'type': 'title_complete', 'data': {'title': title}})}\n\n"
 
-            # Save complete assistant message
+            # Save complete assistant message (incl. ranking metadata so the
+            # Stage 2 view renders correctly when this conversation is reloaded)
             storage.add_assistant_message(
                 conversation_id,
                 stage1_results,
                 stage2_results,
-                stage3_result
+                stage3_result,
+                {"label_to_model": label_to_model, "aggregate_rankings": aggregate_rankings},
             )
 
             # Send completion event

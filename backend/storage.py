@@ -131,7 +131,8 @@ def add_assistant_message(
     conversation_id: str,
     stage1: List[Dict[str, Any]],
     stage2: List[Dict[str, Any]],
-    stage3: Dict[str, Any]
+    stage3: Dict[str, Any],
+    metadata: Optional[Dict[str, Any]] = None,
 ):
     """
     Add an assistant message with all 3 stages to a conversation.
@@ -141,6 +142,8 @@ def add_assistant_message(
         stage1: List of individual model responses
         stage2: List of model rankings
         stage3: Final synthesized response
+        metadata: Ranking metadata (label_to_model, aggregate_rankings) so the
+            Stage 2 view renders correctly when the conversation is reloaded.
     """
     conversation = get_conversation(conversation_id)
     if conversation is None:
@@ -150,10 +153,47 @@ def add_assistant_message(
         "role": "assistant",
         "stage1": stage1,
         "stage2": stage2,
-        "stage3": stage3
+        "stage3": stage3,
+        "metadata": metadata or {},
     })
 
     save_conversation(conversation)
+
+
+def delete_conversation(conversation_id: str) -> bool:
+    """
+    Delete a conversation from storage.
+
+    Args:
+        conversation_id: Conversation identifier
+
+    Returns:
+        True if a file was deleted, False if it did not exist.
+    """
+    path = get_conversation_path(conversation_id)
+    if not os.path.exists(path):
+        return False
+    os.remove(path)
+    return True
+
+
+def build_history(conversation: Dict[str, Any]) -> List[Dict[str, str]]:
+    """
+    Build a flat chat history from a conversation's stored messages.
+
+    User turns use their content; assistant turns use the Stage 3 final
+    synthesis (the answer the user actually saw). This is passed to the
+    council so follow-up questions have prior context.
+    """
+    history: List[Dict[str, str]] = []
+    for msg in conversation.get("messages", []):
+        if msg.get("role") == "user":
+            history.append({"role": "user", "content": msg.get("content", "")})
+        elif msg.get("role") == "assistant":
+            final = (msg.get("stage3") or {}).get("response", "")
+            if final:
+                history.append({"role": "assistant", "content": final})
+    return history
 
 
 def update_conversation_title(conversation_id: str, title: str):

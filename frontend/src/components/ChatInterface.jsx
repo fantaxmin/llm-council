@@ -112,6 +112,14 @@ export default function ChatInterface({
                     </div>
                   )}
 
+                  {/* Context summary (multi-turn) */}
+                  {msg.loading?.summary && (
+                    <div className="stage-loading">
+                      <div className="spinner"></div>
+                      <span>Summarizing earlier conversation for context...</span>
+                    </div>
+                  )}
+
                   {/* Stage 1 */}
                   {msg.loading?.stage1 && (
                     <div className="stage-loading">
@@ -160,8 +168,7 @@ export default function ChatInterface({
         <div ref={messagesEndRef} />
       </div>
 
-      {conversation.messages.length === 0 && (
-        <form className="input-form" onSubmit={handleSubmit}>
+      <form className="input-form" onSubmit={handleSubmit}>
           {files.length > 0 && (
             <div className="pending-files">
               {files.map((f, i) => (
@@ -215,7 +222,6 @@ export default function ChatInterface({
             </button>
           </div>
         </form>
-      )}
     </div>
   );
 }
