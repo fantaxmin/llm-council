@@ -2,6 +2,8 @@
 
 ![llmcouncil](header.jpg)
 
+> 🌎 ¿Hablas español? Lee el [README en español](README.es.md).
+
 The idea of this repo is that instead of asking a question to your favorite LLM provider (e.g. OpenAI GPT 5.1, Google Gemini 3.0 Pro, Anthropic Claude Sonnet 4.5, xAI Grok 4, eg.c), you can group them into your "LLM Council". This repo is a simple, local web app that essentially looks like ChatGPT except it uses OpenRouter to send your query to multiple LLMs, it then asks them to review and rank each other's work, and finally a Chairman LLM produces the final response.
 
 In a bit more detail, here is what happens when you submit a query:
@@ -79,9 +81,63 @@ npm run dev
 
 Then open http://localhost:5173 in your browser.
 
+## Optional Feature: Local & Subscription Providers (no OpenRouter)
+
+If you don't want to spend OpenRouter credits, the council can also run on
+providers you already pay a flat subscription for (or that are free), with no
+per-token API billing. This is **additive** — OpenRouter still works exactly as
+described above; this just adds new model backends.
+
+`backend/providers.py` routes each council "model" by a `provider:` prefix:
+
+| Identifier | Backend | Notes |
+|---|---|---|
+| `claude:sonnet` | Claude Code CLI in headless mode (`claude -p`) | Uses your Claude subscription, no API tokens |
+| `gemini:gemini-2.5-flash` | Google AI Studio REST API | Free tier — get a key at [aistudio.google.com](https://aistudio.google.com/apikey) |
+| `ollama:llama3.2:latest` | Local [Ollama](https://ollama.com) server | Fully offline / private |
+
+To use them, set the council in `backend/config.py`:
+
+```python
+COUNCIL_MODELS = [
+    "claude:sonnet",
+    "gemini:gemini-2.5-flash",
+    "ollama:llama3.2:latest",
+]
+CHAIRMAN_MODEL = "claude:sonnet"
+```
+
+and put your Gemini key in `.env` (see `.env.example`):
+
+```bash
+GEMINI_API_KEY=...
+```
+
+Requirements per provider: the `claude` CLI installed and logged in for `claude:`;
+a running Ollama with the model pulled (`ollama pull llama3.2`) for `ollama:`.
+
+## Optional Feature: PDF Attachments (with Headroom compression)
+
+You can attach up to **2 PDF files** to your question. The backend extracts the
+text (`pypdf`) and injects it as context for the whole council.
+
+If [Headroom](https://github.com/chopratejas/headroom) is installed, the extracted
+text is compressed first to save tokens — useful for document-heavy content
+(Headroom compresses structured/document text, not conversational prose). Headroom
+is **optional**: if it isn't available, the raw extracted text is used and the
+backend logs which mode is active on startup. Configure via `.env`:
+
+```bash
+USE_HEADROOM=1                 # set 0 to disable
+HEADROOM_PYTHON=/path/to/headroom-venv/bin/python
+MAX_PDF_FILES=2
+```
+
 ## Tech Stack
 
 - **Backend:** FastAPI (Python 3.10+), async httpx, OpenRouter API
+- **Optional providers:** Claude Code CLI, Google AI Studio, Ollama
+- **PDF:** pypdf + optional Headroom compression (subprocess bridge)
 - **Frontend:** React + Vite, react-markdown for rendering
 - **Storage:** JSON files in `data/conversations/`
 - **Package Management:** uv for Python, npm for JavaScript

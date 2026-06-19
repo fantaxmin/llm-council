@@ -71,17 +71,23 @@ export const api = {
    * @param {string} conversationId - The conversation ID
    * @param {string} content - The message content
    * @param {function} onEvent - Callback function for each event: (eventType, data) => void
+   * @param {File[]} files - Optional PDF files to attach
    * @returns {Promise<void>}
    */
-  async sendMessageStream(conversationId, content, onEvent) {
+  async sendMessageStream(conversationId, content, onEvent, files = []) {
+    // Multipart so we can attach PDF files. Do NOT set Content-Type manually;
+    // the browser adds the multipart boundary automatically.
+    const formData = new FormData();
+    formData.append('content', content);
+    for (const file of files) {
+      formData.append('files', file, file.name);
+    }
+
     const response = await fetch(
       `${API_BASE}/api/conversations/${conversationId}/message/stream`,
       {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ content }),
+        body: formData,
       }
     );
 

@@ -11,7 +11,24 @@ export default function ChatInterface({
   isLoading,
 }) {
   const [input, setInput] = useState('');
+  const [files, setFiles] = useState([]);
   const messagesEndRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const MAX_FILES = 2;
+
+  const handleAddFiles = (e) => {
+    const picked = Array.from(e.target.files || []).filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    setFiles((prev) => [...prev, ...picked].slice(0, MAX_FILES));
+    // reset so the same file can be re-picked after removal
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const removeFile = (idx) => {
+    setFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -24,8 +41,9 @@ export default function ChatInterface({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (input.trim() && !isLoading) {
-      onSendMessage(input);
+      onSendMessage(input, files);
       setInput('');
+      setFiles([]);
     }
   };
 
@@ -66,11 +84,33 @@ export default function ChatInterface({
                     <div className="markdown-content">
                       <ReactMarkdown>{msg.content}</ReactMarkdown>
                     </div>
+                    {msg.attachments?.length > 0 && (
+                      <div className="attachment-list">
+                        {msg.attachments.map((name, i) => (
+                          <span key={i} className="attachment-chip">📎 {name}</span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
                 <div className="assistant-message">
                   <div className="message-label">LLM Council</div>
+
+                  {msg.documents?.length > 0 && (
+                    <div className="doc-stats">
+                      {msg.documents.map((d, i) => (
+                        <span key={i} className="doc-stat-chip">
+                          📄 {d.filename}
+                          {d.compressed
+                            ? ` · headroom: ${d.tokens_before}→${d.tokens_after} tokens (−${Math.round((1 - d.tokens_after / d.tokens_before) * 100)}%)`
+                            : d.error
+                              ? ` · ${d.error}`
+                              : ' · sin compresión'}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Stage 1 */}
                   {msg.loading?.stage1 && (
@@ -122,6 +162,23 @@ export default function ChatInterface({
 
       {conversation.messages.length === 0 && (
         <form className="input-form" onSubmit={handleSubmit}>
+          {files.length > 0 && (
+            <div className="pending-files">
+              {files.map((f, i) => (
+                <span key={i} className="attachment-chip">
+                  📎 {f.name}
+                  <button
+                    type="button"
+                    className="remove-file"
+                    onClick={() => removeFile(i)}
+                    aria-label="Remove file"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             className="message-input"
             placeholder="Ask your question... (Shift+Enter for new line, Enter to send)"
@@ -131,13 +188,32 @@ export default function ChatInterface({
             disabled={isLoading}
             rows={3}
           />
-          <button
-            type="submit"
-            className="send-button"
-            disabled={!input.trim() || isLoading}
-          >
-            Send
-          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            onChange={handleAddFiles}
+            style={{ display: 'none' }}
+          />
+          <div className="input-actions">
+            <button
+              type="button"
+              className="attach-button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isLoading || files.length >= MAX_FILES}
+              title={`Attach PDF (max ${MAX_FILES})`}
+            >
+              📎 PDF
+            </button>
+            <button
+              type="submit"
+              className="send-button"
+              disabled={!input.trim() || isLoading}
+            >
+              Send
+            </button>
+          </div>
         </form>
       )}
     </div>

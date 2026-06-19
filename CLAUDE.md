@@ -132,6 +132,53 @@ Models are hardcoded in `backend/config.py`. Chairman can be same or different f
 3. **Ranking Parse Failures**: If models don't follow format, fallback regex extracts any "Response X" patterns in order
 4. **Missing Metadata**: Metadata is ephemeral (not persisted), only available in API responses
 
+## Feature: Alternative Providers & PDF Attachments (additive)
+
+This is an optional layer on top of the OpenRouter flow described above. The
+original `openrouter.py` is preserved and still works; these modules add new
+capabilities without replacing it.
+
+### Multi-provider routing (`providers.py`)
+
+Drop-in replacement for `openrouter.py` with the same public surface
+(`query_model`, `query_models_parallel`). It dispatches by a `provider:` prefix
+in the model identifier:
+
+- `claude:<alias>` → local Claude Code CLI via `asyncio.create_subprocess_exec`
+  (`claude -p --output-format json --model <alias>`). Runs in a neutral temp cwd
+  and appends a system prompt forbidding tool use, so it returns clean single-shot
+  text. Uses the Claude subscription (no API tokens).
+- `gemini:<model>` → Google AI Studio REST API (`generativelanguage.googleapis.com`)
+  with `GEMINI_API_KEY`. Note: the Gemini CLI OAuth path is dead for individual
+  accounts ("migrate to Antigravity"), so the REST key is the supported route.
+- `ollama:<model>` → local Ollama `/api/chat` (offline/private). Model strings
+  split on the FIRST colon only, so `ollama:llama3.2:latest` works.
+
+`config.py` adds: provider endpoints/keys, `TITLE_MODEL` (cheap/local model for
+conversation titles), and `CLAUDE_CLI_BIN` (auto-detected from PATH). `council.py`
+imports from `.providers` instead of `.openrouter` and uses `TITLE_MODEL`.
+
+### PDF attachments (`documents.py`, `headroom_bridge.py`)
+
+- The `/message/stream` endpoint accepts multipart (`content: Form`, `files:
+  List[UploadFile]`); requires `python-multipart`. Bytes are read in request scope,
+  then `documents.process_pdfs` extracts text (`pypdf`) and optionally compresses it.
+- Extracted text is injected into the council **query**, but storage keeps only the
+  ORIGINAL user text (the document context is ephemeral, like other metadata).
+- A `documents` SSE event carries per-file `{filename, tokens_before, tokens_after,
+  compressed}` for the UI to display as chips.
+- **Headroom is optional.** Because Headroom lives in its own venv (Python 3.13)
+  and the backend is 3.10, compression runs via `headroom_bridge.py` executed with
+  `HEADROOM_PYTHON`. `documents.headroom_available()` gates it; on any failure it
+  falls back to raw text. Empirically Headroom only compresses document/structured
+  text (~18%), not conversational prose (`router:noop`), so it is wired ONLY here,
+  not into the council prompts. Startup logs whether compression is active.
+
+### Secrets / PR hygiene
+
+`.env` is git-ignored; `.env.example` is committed. New deps (`pypdf`,
+`python-multipart`) are in `pyproject.toml` / `uv.lock`.
+
 ## Future Enhancement Ideas
 
 - Configurable council/chairman via UI instead of config file
