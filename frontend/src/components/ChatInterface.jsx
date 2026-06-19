@@ -112,6 +112,14 @@ export default function ChatInterface({
                     </div>
                   )}
 
+                  {/* Context summary (multi-turn) */}
+                  {msg.loading?.summary && (
+                    <div className="stage-loading">
+                      <div className="spinner"></div>
+                      <span>Summarizing earlier conversation for context...</span>
+                    </div>
+                  )}
+
                   {/* Stage 1 */}
                   {msg.loading?.stage1 && (
                     <div className="stage-loading">

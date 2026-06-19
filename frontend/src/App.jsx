@@ -57,6 +57,22 @@ function App() {
     setCurrentConversationId(id);
   };
 
+  const handleRenameConversation = async (id, title) => {
+    const clean = title.trim();
+    if (!clean) return;
+    try {
+      await api.renameConversation(id, clean);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, title: clean } : c))
+      );
+      setCurrentConversation((prev) =>
+        prev && prev.id === id ? { ...prev, title: clean } : prev
+      );
+    } catch (error) {
+      console.error('Failed to rename conversation:', error);
+    }
+  };
+
   const handleDeleteConversation = async (id) => {
     if (!window.confirm('Delete this conversation? This cannot be undone.')) {
       return;
@@ -97,6 +113,7 @@ function App() {
         stage3: null,
         metadata: null,
         loading: {
+          summary: false,
           stage1: false,
           stage2: false,
           stage3: false,
@@ -112,6 +129,24 @@ function App() {
       // Send message with streaming
       await api.sendMessageStream(currentConversationId, content, (eventType, event) => {
         switch (eventType) {
+          case 'summary_start':
+            setCurrentConversation((prev) => {
+              const messages = [...prev.messages];
+              const lastMsg = messages[messages.length - 1];
+              lastMsg.loading.summary = true;
+              return { ...prev, messages };
+            });
+            break;
+
+          case 'summary_complete':
+            setCurrentConversation((prev) => {
+              const messages = [...prev.messages];
+              const lastMsg = messages[messages.length - 1];
+              lastMsg.loading.summary = false;
+              return { ...prev, messages };
+            });
+            break;
+
           case 'documents':
             setCurrentConversation((prev) => {
               const messages = [...prev.messages];
@@ -218,6 +253,7 @@ function App() {
         onSelectConversation={handleSelectConversation}
         onNewConversation={handleNewConversation}
         onDeleteConversation={handleDeleteConversation}
+        onRenameConversation={handleRenameConversation}
       />
       <ChatInterface
         conversation={currentConversation}

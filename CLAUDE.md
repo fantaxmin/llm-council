@@ -178,6 +178,16 @@ imports from `.providers` instead of `.openrouter` and uses `TITLE_MODEL`.
 
 - `DELETE /api/conversations/{id}` + `storage.delete_conversation`; the Sidebar has
   a per-item delete button (hover-revealed, with a confirm()).
+- `PATCH /api/conversations/{id}` renames a conversation; the Sidebar supports inline
+  rename (✏️ button → input, save on Enter/blur, cancel on Escape).
+- Ranking metadata (`label_to_model`, `aggregate_rankings`) is now **persisted** in
+  the assistant message (`storage.add_assistant_message(..., metadata)`), so the
+  Stage 2 view renders correctly when an old conversation is reloaded (previously it
+  was ephemeral / API-only).
+- A `summary_start` / `summary_complete` SSE pair drives a "Summarizing earlier
+  conversation…" indicator, emitted only when the rolling summary actually runs.
+- `frontend/src/utils.js` `modelLabel()` shortens both `provider:model` and
+  `vendor/model` ids for display across Stage 1/2/3.
 - The frontend input is now always shown (not just at 0 messages), so threads can
   continue. Each follow-up passes prior turns to Stages 1 and 3 (Stage 2 ranking
   does not need history).

@@ -11,7 +11,7 @@ import asyncio
 
 from . import storage
 from . import documents
-from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, MAX_PDF_FILES
+from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, MAX_PDF_FILES, HISTORY_RECENT_TURNS
 from .council import run_full_council, generate_conversation_title, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings, build_context_history
 
 app = FastAPI(title="LLM Council API")
@@ -47,6 +47,11 @@ class CreateConversationRequest(BaseModel):
 class SendMessageRequest(BaseModel):
     """Request to send a message in a conversation."""
     content: str
+
+
+class RenameConversationRequest(BaseModel):
+    """Request to rename a conversation."""
+    title: str
 
 
 class ConversationMetadata(BaseModel):
@@ -103,6 +108,16 @@ async def delete_conversation(conversation_id: str):
     return {"status": "deleted", "id": conversation_id}
 
 
+@app.patch("/api/conversations/{conversation_id}")
+async def rename_conversation(conversation_id: str, request: RenameConversationRequest):
+    """Rename a conversation."""
+    if storage.get_conversation(conversation_id) is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    title = request.title.strip() or "New Conversation"
+    storage.update_conversation_title(conversation_id, title)
+    return {"status": "renamed", "id": conversation_id, "title": title}
+
+
 @app.post("/api/conversations/{conversation_id}/message")
 async def send_message(conversation_id: str, request: SendMessageRequest):
     """
@@ -139,7 +154,8 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
         conversation_id,
         stage1_results,
         stage2_results,
-        stage3_result
+        stage3_result,
+        metadata,
     )
 
     # Return the complete response with metadata
@@ -191,8 +207,14 @@ async def send_message_stream(
             if is_first_message:
                 title_task = asyncio.create_task(generate_conversation_title(content))
 
-            # Condense older turns into a rolling summary (bounded tokens)
+            # Condense older turns into a rolling summary (bounded tokens).
+            # Only show the indicator when summarization actually runs.
+            needs_summary = len(raw_history) > HISTORY_RECENT_TURNS * 2
+            if needs_summary:
+                yield f"data: {json.dumps({'type': 'summary_start'})}\n\n"
             history = await build_context_history(raw_history)
+            if needs_summary:
+                yield f"data: {json.dumps({'type': 'summary_complete'})}\n\n"
 
             # Process PDFs (extract + optional Headroom compression) and build
             # the augmented query sent to the council.
@@ -225,12 +247,14 @@ async def send_message_stream(
                 storage.update_conversation_title(conversation_id, title)
                 yield f"data: {json.dumps({'type': 'title_complete', 'data': {'title': title}})}\n\n"
 
-            # Save complete assistant message
+            # Save complete assistant message (incl. ranking metadata so the
+            # Stage 2 view renders correctly when this conversation is reloaded)
             storage.add_assistant_message(
                 conversation_id,
                 stage1_results,
                 stage2_results,
-                stage3_result
+                stage3_result,
+                {"label_to_model": label_to_model, "aggregate_rankings": aggregate_rankings},
             )
 
             # Send completion event
