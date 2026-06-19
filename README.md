@@ -133,6 +133,19 @@ HEADROOM_PYTHON=/path/to/headroom-venv/bin/python
 MAX_PDF_FILES=2
 ```
 
+## Optional Feature: Multi-turn Conversations & Management
+
+- **Delete conversations** from the sidebar (hover a conversation to reveal the 🗑 button).
+- **Continue a thread**: the input box stays available so you can ask follow-ups.
+  To keep token usage bounded, only the last `HISTORY_RECENT_TURNS` exchanges are
+  sent verbatim; older turns are condensed into a short summary by a local model
+  (`SUMMARY_MODEL`, e.g. Ollama — free, no Claude/Gemini tokens). Configure via `.env`:
+
+```bash
+HISTORY_RECENT_TURNS=2
+SUMMARY_MODEL=ollama:llama3.2:latest
+```
+
 ## Tech Stack
 
 - **Backend:** FastAPI (Python 3.10+), async httpx, OpenRouter API

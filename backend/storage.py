@@ -156,6 +156,42 @@ def add_assistant_message(
     save_conversation(conversation)
 
 
+def delete_conversation(conversation_id: str) -> bool:
+    """
+    Delete a conversation from storage.
+
+    Args:
+        conversation_id: Conversation identifier
+
+    Returns:
+        True if a file was deleted, False if it did not exist.
+    """
+    path = get_conversation_path(conversation_id)
+    if not os.path.exists(path):
+        return False
+    os.remove(path)
+    return True
+
+
+def build_history(conversation: Dict[str, Any]) -> List[Dict[str, str]]:
+    """
+    Build a flat chat history from a conversation's stored messages.
+
+    User turns use their content; assistant turns use the Stage 3 final
+    synthesis (the answer the user actually saw). This is passed to the
+    council so follow-up questions have prior context.
+    """
+    history: List[Dict[str, str]] = []
+    for msg in conversation.get("messages", []):
+        if msg.get("role") == "user":
+            history.append({"role": "user", "content": msg.get("content", "")})
+        elif msg.get("role") == "assistant":
+            final = (msg.get("stage3") or {}).get("response", "")
+            if final:
+                history.append({"role": "assistant", "content": final})
+    return history
+
+
 def update_conversation_title(conversation_id: str, title: str):
     """
     Update the title of a conversation.

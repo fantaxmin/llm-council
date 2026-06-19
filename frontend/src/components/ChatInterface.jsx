@@ -160,8 +160,7 @@ export default function ChatInterface({
         <div ref={messagesEndRef} />
       </div>
 
-      {conversation.messages.length === 0 && (
-        <form className="input-form" onSubmit={handleSubmit}>
+      <form className="input-form" onSubmit={handleSubmit}>
           {files.length > 0 && (
             <div className="pending-files">
               {files.map((f, i) => (
@@ -215,7 +214,6 @@ export default function ChatInterface({
             </button>
           </div>
         </form>
-      )}
     </div>
   );
 }

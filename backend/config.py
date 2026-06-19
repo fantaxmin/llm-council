@@ -35,6 +35,12 @@ CHAIRMAN_MODEL = "claude:sonnet"
 # Model used for cheap auxiliary tasks (conversation titles). Local = free.
 TITLE_MODEL = "ollama:llama3.2:latest"
 
+# --- Multi-turn history (rolling summary) -----------------------------------
+# To keep tokens bounded, only the last N exchanges are sent verbatim; older
+# turns are condensed into a short summary by a local (free) model.
+SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "ollama:llama3.2:latest")
+HISTORY_RECENT_TURNS = int(os.getenv("HISTORY_RECENT_TURNS", "2"))
+
 # --- PDF documents + Headroom compression ----------------------------------
 # Headroom lives in its own venv (Python 3.13). We shell out to its
 # interpreter via backend/headroom_bridge.py to compress document text.

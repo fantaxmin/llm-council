@@ -148,6 +148,21 @@ adjuntos como chips, y el ahorro de tokens por documento cuando Headroom está a
 
 ---
 
+## ✨ Feature: Conversaciones multi-turno y gestión
+
+- **Eliminar conversaciones** desde la barra lateral (pasa el cursor sobre una
+  conversación para ver el botón 🗑).
+- **Continuar un hilo**: el cuadro de entrada queda siempre disponible para hacer
+  preguntas de seguimiento. Para no gastar tokens de más, solo se envían verbatim
+  los últimos `HISTORY_RECENT_TURNS` intercambios; los turnos más viejos se
+  condensan en un **resumen** generado por un modelo local (`SUMMARY_MODEL`, ej.
+  Ollama — gratis, sin tokens de Claude/Gemini). Configurable en `.env`:
+
+```bash
+HISTORY_RECENT_TURNS=2
+SUMMARY_MODEL=ollama:llama3.2:latest
+```
+
 ## Stack Técnico
 
 - **Backend:** FastAPI (Python 3.10+), httpx async, OpenRouter API
